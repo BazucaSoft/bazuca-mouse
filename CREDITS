@@ -1,0 +1,11 @@
+Bazuca Mouse — credits
+
+The mouse drawing in the settings window (shape.swift) is traced from a render of
+"Mouse Logitech MX Master 3S white"
+(https://sketchfab.com/3d-models/mouse-logitech-mx-master-3s-white-dc82de97cbe64c6a8deae3328208c984)
+by Guibazilla (https://sketchfab.com/Guibazilla),
+licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+Changes: reduced to a 2D line drawing (outline, seams and controls) seen from above.
+
+Logitech, MX Master and the Logitech logo are trademarks of Logitech. Bazuca Mouse is not
+made or endorsed by Logitech.
