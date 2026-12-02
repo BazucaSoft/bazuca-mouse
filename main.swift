@@ -85,6 +85,31 @@ func openHID() -> Bool {
     return true
 }
 
+// MARK: - Dark wake
+
+/// The Mac also wakes up "dark" (screen off: network, maintenance, Power Nap) and reconnects the mouse. Then any
+/// request to the mouse makes it answer, macOS counts the answer as "Bluetooth LE HID activity" and wakes up fully:
+/// the Mac would never stay asleep. So the mouse is only talked to in a full wake (graphics on).
+private let pmGetCapabilities: (@convention(c) () -> UInt32)? = {
+    let iokit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY)
+    return dlsym(iokit, "IOPMConnectionGetSystemCapabilities").map { unsafeBitCast($0, to: (@convention(c) () -> UInt32).self) }
+}()
+
+/// False in a dark wake. kIOPMCapabilityGraphics (0x2), from IOPMLibPrivate.h; unknown counts as awake.
+func fullyAwake() -> Bool {
+    guard let caps = pmGetCapabilities else { return true }
+    return caps() & 0x2 != 0
+}
+
+/// A setUp() waiting for the full wake: run when it comes (and every 3 s meanwhile, in case the notice is missed).
+private var afterWake: (() -> Void)?
+
+func runAfterWake() {
+    let f = afterWake
+    afterWake = nil
+    f?()
+}
+
 /// Discovers the mouse's controls (the first time) and applies the config, retrying every 3 s until it works.
 /// `waking`: it was set up before and lost it (woke up, Secure Input ended): only logged if it needed retries.
 func setUp(_ m: Mouse, waking: Bool = false) {
@@ -93,6 +118,11 @@ func setUp(_ m: Mouse, waking: Bool = false) {
     var logged: String?
     func attempt(_ n: Int) {
         guard mouse === m else { m.settingUp = false; return }  // disconnected meanwhile
+        guard fullyAwake() else {
+            afterWake = { attempt(n) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { runAfterWake() }
+            return
+        }
         if (m.discovered || m.discover()) && m.apply() {
             m.settingUp = false
             if !waking {
@@ -165,6 +195,9 @@ func runDaemon() {
     }
 
     onConnect = { m in setUp(m) }
+    for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+        NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in runAfterWake() }
+    }
 
     // While Secure Input is on, the mouse can wake up and lose its setup without this program being allowed
     // to redo it (or even to see it): set it up again when Secure Input ends.

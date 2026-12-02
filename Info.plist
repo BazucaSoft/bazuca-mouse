@@ -2,18 +2,31 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleIdentifier</key><string>com.bazucasoft.mouse</string>
-    <key>CFBundleName</key><string>Bazuca Mouse</string>
-    <key>CFBundleDisplayName</key><string>Bazuca Mouse</string>
-    <key>CFBundleExecutable</key><string>Bazuca Mouse</string>
-    <key>CFBundleIconFile</key><string>mouse</string>
-    <key>CFBundleIconName</key><string>mouse</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
-    <key>LSMinimumSystemVersion</key><string>12.0</string>
-    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
-    <key>LSUIElement</key><true/>
-    <key>NSLocalNetworkUsageDescription</key><string>Bazuca Mouse sends the button actions to your other Mac while Universal Control has the cursor there.</string>
+	<key>CFBundleDisplayName</key>
+	<string>Bazuca Mouse</string>
+	<key>CFBundleExecutable</key>
+	<string>Bazuca Mouse</string>
+	<key>CFBundleIconFile</key>
+	<string>mouse</string>
+	<key>CFBundleIconName</key>
+	<string>mouse</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.bazucasoft.mouse</string>
+	<key>CFBundleName</key>
+	<string>Bazuca Mouse</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.1</string>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>12.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Bazuca Mouse sends the button actions to your other Mac while Universal Control has the cursor there.</string>
 </dict>
 </plist>
