@@ -3,6 +3,8 @@
 Sets up the buttons and wheels of a Logitech MX Master mouse from the menu bar: a small, free alternative to
 Logi Options+.
 
+![The Bazuca Mouse settings: what each button and wheel of the MX Master does](screenshots/01-button-settings.webp)
+
 ## Features
 
 - A drawing of your mouse in the settings: click a control on it (or press it on the mouse) and pick its action.
