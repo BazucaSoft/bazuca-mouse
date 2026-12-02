@@ -85,7 +85,12 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSPopoverDelegate {
         SettingsWindow.show()
         let a = NSAlert()
         a.messageText = "Pair with “\(host)”?"
-        a.informativeText = "Code: \(code)\n\nPair only if “\(host)” shows the same code. Then the mouse’s buttons also work on this Mac while Universal Control has the cursor here."
+        a.informativeText = "Pair only if “\(host)” shows this same code. Then the mouse’s buttons also work on this Mac while Universal Control has the cursor here."
+        // Big, like on the host: the whole point is comparing it.
+        let c = NSTextField(labelWithString: code)
+        c.font = .monospacedDigitSystemFont(ofSize: 30, weight: .semibold)
+        c.sizeToFit()
+        a.accessoryView = c
         a.addButton(withTitle: "Pair")
         a.addButton(withTitle: "Cancel")
         a.beginSheetModal(for: window) { answer($0 == .alertFirstButtonReturn) }
