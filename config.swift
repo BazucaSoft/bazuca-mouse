@@ -26,8 +26,8 @@ struct Config {
     var wheelStep = 8
     var previewMX4 = false  // `preview = mx4` (by hand): the settings show the MX Master 4 drawing and its panel
     var thumbInvert = false  // the thumb wheel's own horizontal scroll the other way round (set in the mouse)
-    var remote: String?  // the other Mac, for Universal Control (see remote.swift)
-    var remoteEnabled = true
+    var remote: String?  // the other Mac, for Universal Control (see remote.swift); set by pairing
+    var remoteEnabled = false  // the host's "Use with another Mac" (also while not paired yet)
     var secondary = false  // role: false = host (the mouse is paired here), true = only does actions sent by the host
     var menuIcon = true  // off: the settings open only by opening the app (Spotlight, Finder…)
 
@@ -39,7 +39,7 @@ struct Config {
     func holdWheelActions(_ button: String) -> Bool { holdWheels.contains { action("\(button)-\($0)") != nil } }
 
     var wheelDiverted: Bool { action("wheel-up") != nil || action("wheel-down") != nil }
-    var usesOtherMac: Bool { secondary || (remote != nil && remoteEnabled) }
+    var usesOtherMac: Bool { secondary || remoteEnabled }
 
     func bindings() -> [String: Action] {
         var b: [String: Action] = [:]
@@ -51,6 +51,7 @@ struct Config {
         var c = Config()
         guard let text = try? String(contentsOfFile: configPath, encoding: .utf8) else { return c }
         var modeLines = false
+        var enabledLine = false
         for line in text.split(separator: "\n") {
             let l = line.trimmingCharacters(in: .whitespaces)
             if l.isEmpty || l.hasPrefix("#") { continue }
@@ -63,7 +64,9 @@ struct Config {
             case "remote": c.remote = kv[1].isEmpty ? nil : kv[1]
             case "role": c.secondary = kv[1] == "secondary"
             case "menu-icon": c.menuIcon = !["no", "false", "off"].contains(kv[1].lowercased())
-            case "remote-enabled": c.remoteEnabled = !["no", "false", "off"].contains(kv[1].lowercased())
+            case "remote-enabled":
+                enabledLine = true
+                c.remoteEnabled = !["no", "false", "off"].contains(kv[1].lowercased())
             case let k where k.hasSuffix("-gestures"):
                 modeLines = true
                 if kv[1] == "yes" { c.gestureButtons.insert(String(k.dropLast(9))) }
@@ -72,6 +75,8 @@ struct Config {
             default: c.map[kv[0]] = kv[1]
             }
         }
+        // Configs from before this switch: a remote line meant on.
+        if !enabledLine && c.remote != nil { c.remoteEnabled = true }
         // Configs from before Gestures mode: the gesture button had drags whenever one was set.
         if !modeLines && directions.contains(where: { c.action("gesture-\($0)") != nil }) { c.gestureButtons.insert("gesture") }
         return c
@@ -87,7 +92,8 @@ struct Config {
         }
         out += "wheel-up = \(get("wheel-up"))\nwheel-down = \(get("wheel-down"))\nwheel-step = \(wheelStep)\nthumb-invert = \(thumbInvert ? "yes" : "no")\n"
         if previewMX4 { out += "preview = mx4\n" }
-        if let remote { out += "remote = \(remote)\nremote-enabled = \(remoteEnabled ? "yes" : "no")\n" }
+        if let remote { out += "remote = \(remote)\n" }
+        out += "remote-enabled = \(remoteEnabled ? "yes" : "no")\n"
         try out.write(toFile: configPath, atomically: true, encoding: .utf8)
     }
 }

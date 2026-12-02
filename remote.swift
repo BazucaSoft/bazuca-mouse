@@ -8,7 +8,8 @@ import Network
 // Which Mac has the cursor: the one whose pointer moved last. Universal Control keeps this Mac's own pointer
 // still, parked at an outer screen edge, while it drives the other Mac, so the other Mac is only asked when
 // the cursor sits on such an edge and hasn't moved here for a moment. Each question is one short TCP
-// connection, signed with a key both Macs share (~/.config/mouse/remote-key); nothing runs in between.
+// connection, signed with a key both Macs share (~/.config/mouse/remote-key, made by pairing: pairing.swift);
+// nothing runs in between.
 
 let remotePort: NWEndpoint.Port = 52525
 let remoteKeyPath = configDir + "/remote-key"
@@ -108,10 +109,12 @@ func setUpRemote() {
 
 private var lastStamp = 0
 private var listener: NWListener?
+/// The key shared with the host; nil until paired.
+var listenKey: SymmetricKey?
 
 /// "1" when the action was done here (the pointer moved here more recently than on the sender), "0" otherwise.
-private func answer(_ data: Data, _ key: SymmetricKey) -> Bool {
-    guard let text = String(data: data, encoding: .utf8) else { return false }
+private func answer(_ data: Data) -> Bool {
+    guard let key = listenKey, let text = String(data: data, encoding: .utf8) else { return false }
     let parts = text.split(separator: " ", maxSplits: 4).map(String.init)
     guard parts.count == 5, parts[0] == "v1", let ms = Int(parts[1]), let senderIdle = Double(parts[2]),
           let mac = hexData(parts[4]),
@@ -132,10 +135,8 @@ func runListener() {
     startAtLoginOnFirstOpen()
     running = true
     config = Config.load()
-    guard let key = loadRemoteKey() else {
-        note("Missing or invalid \(remoteKeyPath): copy it from the Mac the mouse is paired with.")
-        runApp()  // launchd would only restart it: wait instead (the settings window tells what's missing)
-    }
+    listenKey = loadRemoteKey()
+    if listenKey == nil { note("Not paired yet: pair from the settings on the Mac the mouse is connected to.") }
     if !CGPreflightPostEventAccess() {
         promptOnce("accessibility") { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
         note("Missing Accessibility permission (needed to do the actions): System Settings → Privacy & Security → Accessibility.")
@@ -153,10 +154,13 @@ func runListener() {
     do { listener = try NWListener(using: params, on: remotePort) } catch {
         note("Could not listen on port \(remotePort): \(error)"); exit(1)
     }
+    // Found by the host's settings, for pairing (named after this Mac).
+    listener?.service = NWListener.Service(type: bonjourType)
     listener?.newConnectionHandler = { c in
         c.start(queue: .main)
         c.receive(minimumIncompleteLength: 1, maximumLength: 512) { data, _, _, _ in
-            let here = data.map { answer($0, key) } ?? false
+            if let data, data.starts(with: Data("pair1".utf8)) { return answerPairing(Lines(c, already: data)) }
+            let here = data.map { answer($0) } ?? false
             c.send(content: Data([here ? 0x31 : 0x30]), completion: .contentProcessed { _ in c.cancel() })
         }
     }

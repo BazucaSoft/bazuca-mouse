@@ -76,6 +76,20 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSPopoverDelegate {
         window.delegate = self
         reload()
         place()
+        // On the secondary, a pairing started on the host is confirmed here.
+        if config.secondary { confirmPairing = { [weak self] in self?.askPairing($0, $1, $2) ?? {} } }
+    }
+
+    /// The host's user picked this Mac: same code on both screens → Pair.
+    private func askPairing(_ host: String, _ code: String, _ answer: @escaping (Bool) -> Void) -> () -> Void {
+        SettingsWindow.show()
+        let a = NSAlert()
+        a.messageText = "Pair with “\(host)”?"
+        a.informativeText = "Code: \(code)\n\nPair only if “\(host)” shows the same code. Then the mouse’s buttons also work on this Mac while Universal Control has the cursor here."
+        a.addButton(withTitle: "Pair")
+        a.addButton(withTitle: "Cancel")
+        a.beginSheetModal(for: window) { answer($0 == .alertFirstButtonReturn) }
+        return { [weak self] in self?.window.endSheet(a.window, returnCode: .abort) }
     }
 
     /// Where it was left last time; the first time (or if that screen is gone), right below the menu bar icon.
@@ -190,10 +204,16 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSPopoverDelegate {
         stack.setCustomSpacing(10, after: other)
         stack.addArrangedSubview(row)
         if config.usesOtherMac {
-            if config.secondary && loadRemoteKey() == nil {
-                stack.addArrangedSubview(text("Missing \(remoteKeyPath): copy it from the host Mac.", .systemRed, inner))
-            } else if !config.secondary && config.remote == nil {
-                stack.addArrangedSubview(text("Add remote = <other Mac>.local to ~/.config/mouse/config.", .systemRed, inner))
+            if config.secondary {
+                let t = text(listenKey == nil
+                    ? "Not paired yet. On the Mac the mouse is connected to, tick “Use with another Mac” in Bazuca Mouse and choose “\(computerName())”. Keep this window open meanwhile."
+                    : "Paired. To pair again, keep this window open and choose “\(computerName())” in Bazuca Mouse on the other Mac.",
+                    .secondaryLabelColor, inner - 20)
+                let box = NSStackView(views: [t])
+                box.edgeInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 0)
+                stack.addArrangedSubview(box)
+            } else {
+                stack.addArrangedSubview(PairingView(width: inner))
             }
         }
 
@@ -225,11 +245,17 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSPopoverDelegate {
         }
 
         stack.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
-        let top = window.frame.maxY
         window.contentView = stack
-        window.setContentSize(NSSize(width: Self.width, height: stack.fittingSize.height))
-        window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
+        fit()
         if let reopen { DispatchQueue.main.async { [weak self] in self?.showPanel(reopen) } }  // after a change in it
+    }
+
+    /// The window's height follows its content (which grows from the top down).
+    func fit() {
+        guard let content = window.contentView else { return }
+        let top = window.frame.maxY
+        window.setContentSize(NSSize(width: Self.width, height: content.fittingSize.height))
+        window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
     }
 
     /// The mouse's battery under its name: "80%", "50–100%" (a mouse that only reports steps), "… · Charging".
@@ -400,10 +426,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSPopoverDelegate {
         }
     }
 
-    /// Off: this Mac works on its own. On: it shows which side this Mac is.
+    /// Off: this Mac works on its own. On: it shows which side this Mac is, and the pairing.
     @objc private func toggleOtherMac(_ b: NSButton) {
-        // On a Mac that doesn't know the other one's address it can only be the secondary.
-        if b.state == .on && !config.secondary && config.remote == nil { return switchRole(secondary: true) }
+        // Turned on where no mouse is connected (and none was paired here): this is the other Mac.
+        if b.state == .on && !config.secondary && config.remote == nil && mouse == nil { return switchRole(secondary: true) }
         config.remoteEnabled = b.state == .on
         guard b.state == .off, config.secondary else { saveConfig(); return reloadSoon() }
         switchRole(secondary: false)
@@ -456,6 +482,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSPopoverDelegate {
     }
 
     func windowWillClose(_: Notification) {
+        confirmPairing = nil  // pairing needs the window open on the secondary
         DispatchQueue.main.async { SettingsWindow.shared = nil }  // not while the window is still closing
     }
 }
@@ -525,4 +552,113 @@ final class HelpLink: NSTextField {
         popover?.close()
         popover = nil
     }
+}
+
+/// The host's side of pairing (under "Use with another Mac"): the Mac it is paired with, or the Macs on the network
+/// it can pair with, and the code while pairing.
+final class PairingView: NSStackView {
+    private let width: CGFloat
+    private let finder = MacFinder()
+    private var choosing: Bool  // showing the Macs to pair with
+
+    init(width: CGFloat) {
+        self.width = width - 20
+        choosing = config.remote == nil || loadRemoteKey() == nil
+        super.init(frame: .zero)
+        orientation = .vertical
+        alignment = .leading
+        spacing = 8
+        edgeInsets = NSEdgeInsets(top: 0, left: 20, bottom: 0, right: 0)
+        finder.onChange = { [weak self] in self?.refresh() }
+        NotificationCenter.default.addObserver(self, selector: #selector(pairingChanged), name: PairingClient.changed, object: nil)
+        refresh()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    /// Rebuilt or closed: stop looking.
+    override func viewWillMove(toWindow w: NSWindow?) {
+        if w == nil { finder.stop() }
+        super.viewWillMove(toWindow: w)
+    }
+
+    @objc private func pairingChanged() {
+        if PairingClient.current?.state == .paired { choosing = false }
+        refresh()
+    }
+
+    private func refresh() {
+        arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let p = PairingClient.current
+        if let p, p.active {
+            finder.stop()
+            if case let .code(code) = p.state {
+                let c = NSTextField(labelWithString: code)
+                c.font = .monospacedDigitSystemFont(ofSize: 26, weight: .semibold)
+                addArrangedSubview(c)
+                addArrangedSubview(line("Check that \(p.name) shows the same code, and click Pair there."))
+            } else {
+                addArrangedSubview(row(spinner(), line("Connecting to \(p.name)…")))
+            }
+            addArrangedSubview(ClosureButton("Cancel") { p.cancel() })
+        } else if !choosing, let remote = config.remote {
+            finder.stop()
+            let name = remote.hasSuffix(".local") ? String(remote.dropLast(6)) : remote
+            addArrangedSubview(row(line("Paired with \(name)."), ClosureButton("Pair Again…") { [weak self] in
+                self?.choosing = true
+                self?.refresh()
+            }))
+        } else {
+            finder.start()
+            if let p, case let .failed(why) = p.state, !why.isEmpty { addArrangedSubview(line(why, .systemRed)) }
+            addArrangedSubview(line("Choose the other Mac. In Bazuca Mouse there, tick “Use with another Mac” too and keep its window open."))
+            if finder.found.isEmpty { addArrangedSubview(row(spinner(), line("Looking for Macs on this network…"))) }
+            for m in finder.found {
+                addArrangedSubview(row(ClosureButton("Pair") { PairingClient.start(m.endpoint, name: m.name) }, line(m.name, .labelColor)))
+            }
+            if config.remote != nil {
+                addArrangedSubview(ClosureButton("Cancel") { [weak self] in
+                    self?.choosing = false
+                    self?.refresh()
+                })
+            }
+        }
+        SettingsWindow.shared?.fit()
+    }
+
+    private func line(_ s: String, _ color: NSColor = .secondaryLabelColor) -> NSTextField {
+        let l = NSTextField(wrappingLabelWithString: s)
+        l.font = .systemFont(ofSize: 12)
+        l.textColor = color
+        l.preferredMaxLayoutWidth = width
+        return l
+    }
+
+    private func row(_ views: NSView...) -> NSStackView {
+        let r = NSStackView(views: views)
+        r.spacing = 8
+        return r
+    }
+
+    private func spinner() -> NSView {
+        let s = NSProgressIndicator()
+        s.style = .spinning
+        s.controlSize = .small
+        s.startAnimation(nil)
+        return s
+    }
+}
+
+/// A push button that runs a closure.
+final class ClosureButton: NSButton {
+    private var run: () -> Void = {}
+
+    convenience init(_ title: String, _ run: @escaping () -> Void) {
+        self.init(title: title, target: nil, action: nil)
+        self.run = run
+        target = self
+        action = #selector(clicked)
+    }
+
+    @objc private func clicked() { run() }
 }

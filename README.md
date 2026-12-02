@@ -53,20 +53,13 @@ After an update, macOS no longer accepts the old copy: the settings then ask you
 
 ## Use with another Mac (Universal Control)
 
-1. On the Mac the mouse is connected to, add the other Mac's name to `~/.config/mouse/config`:
+1. Install Bazuca Mouse on both Macs.
+2. On the other Mac (the one without the mouse), tick **Use with another Mac** and keep the window open.
+3. On the Mac the mouse is connected to, tick **Use with another Mac** too and click **Pair** next to the other Mac.
+4. Both Macs show the same 6-digit code: if it matches, click **Pair** on the other Mac.
 
-   ```
-   remote = Other-Mac.local
-   ```
-
-2. Both Macs need the same key. Make it on that Mac and copy the file to the same place on the other one:
-
-   ```sh
-   head -c 32 /dev/urandom | base64 > ~/.config/mouse/remote-key
-   ```
-
-3. Install Bazuca Mouse on both Macs and tick **Use with another Mac** on both. The Mac with a `remote` line becomes
-   the host; the other one becomes **Secondary** (it does the actions while the cursor is on it).
+Then the buttons do their actions on whichever Mac has the cursor. The Macs agree on a key that signs every
+action (kept in `~/.config/mouse/remote-key`); the code makes sure nobody else on the network got in between.
 
 ## Build from source
 
